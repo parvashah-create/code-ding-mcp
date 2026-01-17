@@ -26,7 +26,6 @@ dependencies = [
     "mcp>=1.0.0",
     "click>=8.0.0",
     "platformdirs>=4.0.0",
-    "plyer>=2.1.0",
 ]
 
 [project.urls]

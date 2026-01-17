@@ -1,13 +1,8 @@
 """Cross-platform desktop toast notifications for CodeDing."""
 
 import platform
+import shutil
 import subprocess
-
-try:
-    from plyer import notification as plyer_notification
-    HAS_PLYER = True
-except ImportError:
-    HAS_PLYER = False
 
 
 # Notification type to icon/urgency mapping
@@ -32,13 +27,11 @@ NOTIFICATION_STYLES = {
 
 def is_toast_available() -> bool:
     """Check if toast notifications are available on this system."""
-    if HAS_PLYER:
-        return True
-    
     system = platform.system()
     
     if system == "Darwin":
-        return True
+        # Check for terminal-notifier or osascript
+        return shutil.which("terminal-notifier") is not None or True
     elif system == "Windows":
         try:
             result = subprocess.run(
@@ -62,17 +55,28 @@ def is_toast_available() -> bool:
     return False
 
 
-def _show_plyer(title: str, message: str, timeout: int = 10) -> bool:
-    """Show notification using plyer library."""
+def _show_macos_terminal_notifier(title: str, message: str) -> bool:
+    """Show notification on macOS using terminal-notifier (preferred)."""
+    if not shutil.which("terminal-notifier"):
+        return False
+    
     try:
-        plyer_notification.notify(
-            title=title,
-            message=message,
-            app_name="CodeDing",
-            timeout=timeout,
+        result = subprocess.run(
+            [
+                "terminal-notifier",
+                "-title", title,
+                "-message", message,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
         )
         return True
-    except Exception:
+    except subprocess.CalledProcessError as e:
+        # Print error for debugging
+        print(f"terminal-notifier error: {e.stderr}", flush=True)
+        return False
+    except FileNotFoundError:
         return False
 
 
@@ -165,15 +169,13 @@ def show_toast(
     if not message:
         message = style["title"]
     
-    # Try plyer first (most reliable)
-    if HAS_PLYER:
-        if _show_plyer(title, message):
-            return True
-    
-    # Fall back to OS-specific methods
     system = platform.system()
     
     if system == "Darwin":
+        # Try terminal-notifier first (most reliable on macOS)
+        if _show_macos_terminal_notifier(title, message):
+            return True
+        # Fall back to osascript
         return _show_macos_osascript(title, message)
     elif system == "Windows":
         return _show_windows(title, message)
@@ -181,4 +183,3 @@ def show_toast(
         return _show_linux(title, message, style["urgency"])
     
     return False
-
